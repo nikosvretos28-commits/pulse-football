@@ -9,7 +9,7 @@ const { getAlertPolicy } = require('../alerts/policy');
 test('missing SOT remains null and explicit zero remains zero', () => {
   const stats = normalizeStats({ shotsOnTarget: 0 }, 'test-provider', new Date().toISOString());
   assert.equal(stats.shotsOnTarget.value, 0);
-  assert.equal(stats.shots.value, null);
+  assert.equal(stats.shots, null);
 });
 
 test('stat observations retain provenance', () => {
