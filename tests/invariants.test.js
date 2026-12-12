@@ -23,7 +23,10 @@ test('fixture merge keeps independent provider observations', () => {
     { provider: 'a', providerFixtureId: '1', homeName: 'Alpha', awayName: 'Beta', competitionName: 'League', kickoffAt: '2026-12-12T10:00:00Z', observations: { shotsOnTarget: { value: 2, provider: 'a' } } },
     { provider: 'b', providerFixtureId: '1', homeName: 'Alpha', awayName: 'Beta', competitionName: 'League', kickoffAt: '2026-12-12T10:00:00Z', observations: { corners: { value: 4, provider: 'b' } } }
   ]);
-  assert.equal(merged.length, 1);\n  assert.deepEqual(merged[0].sources, ['a', 'b']);\n  assert.equal(merged[0].observations.shotsOnTarget[0].value, 2);\n  assert.equal(merged[0].observations.corners[0].value, 4);
+  assert.equal(merged.length, 1);
+  assert.deepEqual(merged[0].sources, ['a', 'b']);
+  assert.equal(merged[0].observations.shotsOnTarget[0].value, 2);
+  assert.equal(merged[0].observations.corners[0].value, 4);
 });
 
 test('coverage reports statistic-level coverage', () => {
