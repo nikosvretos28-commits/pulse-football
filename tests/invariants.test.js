@@ -23,7 +23,7 @@ test('fixture merge keeps independent provider observations', () => {
     { provider: 'a', providerFixtureId: '1', observations: { shotsOnTarget: { value: 2, provider: 'a' } } },
     { provider: 'b', providerFixtureId: '1', observations: { corners: { value: 4, provider: 'b' } } }
   ]);
-  assert.equal(merged.length, 2); // provider IDs are namespaced; cross-provider matching needs canonical IDs.
+  assert.equal(merged.length, 1);\n  assert.deepEqual(merged[0].sources, ['a', 'b']);\n  assert.equal(merged[0].observations.shotsOnTarget[0].value, 2);\n  assert.equal(merged[0].observations.corners[0].value, 4);
 });
 
 test('coverage reports statistic-level coverage', () => {
