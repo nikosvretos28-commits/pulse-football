@@ -5,16 +5,13 @@ const path = require('node:path');
 const PORT = Number(process.env.PORT || 3000);
 const ROOT = __dirname;
 const startedAt = new Date().toISOString();
+const { providerConfig } = require('./providers/config');
 
 // Provider adapters are intentionally not activated until credentials and coverage
 // are verified. Never substitute missing provider fields with zero.
-const providerNames = ['sportscore', 'pitchapi', 'goalapi', 'soccerdata'];
-const providers = Object.fromEntries(providerNames.map(name => [name, {
-  configured: Boolean(process.env[`${name.toUpperCase()}_API_KEY`]),
-  enabled: false,
-  status: 'not_connected',
-  lastSuccessAt: null,
-  lastError: null
+const providers = Object.fromEntries(Object.entries(providerConfig()).map(([name, config]) => [name, {
+  configured: config.configured, enabled: false, status: 'not_connected',
+  role: config.role, lastSuccessAt: null, lastError: null
 }]));
 
 function send(res, status, payload, type = 'application/json; charset=utf-8') {
