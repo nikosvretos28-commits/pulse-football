@@ -20,8 +20,8 @@ test('stat observations retain provenance', () => {
 
 test('fixture merge keeps independent provider observations', () => {
   const merged = mergeObservations([
-    { provider: 'a', providerFixtureId: '1', observations: { shotsOnTarget: { value: 2, provider: 'a' } } },
-    { provider: 'b', providerFixtureId: '1', observations: { corners: { value: 4, provider: 'b' } } }
+    { provider: 'a', providerFixtureId: '1', homeName: 'Alpha', awayName: 'Beta', competitionName: 'League', kickoffAt: '2026-12-12T10:00:00Z', observations: { shotsOnTarget: { value: 2, provider: 'a' } } },
+    { provider: 'b', providerFixtureId: '1', homeName: 'Alpha', awayName: 'Beta', competitionName: 'League', kickoffAt: '2026-12-12T10:00:00Z', observations: { corners: { value: 4, provider: 'b' } } }
   ]);
   assert.equal(merged.length, 1);\n  assert.deepEqual(merged[0].sources, ['a', 'b']);\n  assert.equal(merged[0].observations.shotsOnTarget[0].value, 2);\n  assert.equal(merged[0].observations.corners[0].value, 4);
 });
