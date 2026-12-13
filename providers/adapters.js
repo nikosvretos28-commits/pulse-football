@@ -1,9 +1,41 @@
 'use strict';
-const {createHttpAdapter}=require('./http-adapter');
-const adapters = {
-  sportscore:createHttpAdapter({id:'sportscore',envPrefix:'SPORTSCORE',apiKeyEnv:'SPORTSCORE_API_KEY'}),
-  pitchapi:createHttpAdapter({id:'pitchapi',envPrefix:'PITCH',apiKeyEnv:'PITCH_API_KEY'}),
-  goalapi:createHttpAdapter({id:'goalapi',envPrefix:'GOAL_API',apiKeyEnv:'GOAL_API_KEY'}),
-  soccerdata:createHttpAdapter({id:'soccerdata',envPrefix:'SOCCER_DATA',apiKeyEnv:'SOCCER_DATA_API_KEY'})
+const BASE={sportscore:'https://sportscore.com',pitchapi:'https://api.pitchapi.dev',goalapi:'https://api.goal-api.com/v1',soccerdata:'https://api.soccer-data.co/v1'};
+const cache=new Map(), state={
+ sportscore:{fixtures:[],catalogAt:0,cursor:0},
+ pitchapi:{fixtures:[],catalogAt:0,cursor:0},
+ goalapi:{day:'',requests:0,fixtures:[],catalogAt:0,statsAt:0,cursor:0},
+ soccerdata:{day:'',requests:0,fixtures:[],catalogAt:0,statsAt:0,cursor:0}
 };
-module.exports={adapters};
+const now=()=>Date.now(), iso=()=>new Date().toISOString(), day=()=>iso().slice(0,10);
+const first=(...v)=>v.find(x=>x!==undefined&&x!==null&&x!=='');
+const num=v=>{if(v===null||v===undefined||v==='')return null;const n=Number(String(v).replace('%','').replace(',','.'));return Number.isFinite(n)&&n>=0?n:null;};
+const name=v=>typeof v==='string'?v:first(v?.name,v?.displayName,v?.display_name,v?.shortName,'');
+async function get(url,headers={}){const r=await fetch(url,{headers:{accept:'application/json',...headers},signal:AbortSignal.timeout(10000)});if(!r.ok){const e=new Error('http_'+r.status);e.status=r.status;e.retryAfter=r.headers.get('retry-after');throw e;}return r.json();}
+async function memo(k,ttl,fn){const x=cache.get(k);if(x&&now()-x.at<ttl)return x.value;const value=await fn();cache.set(k,{at:now(),value});return value;}
+function rows(p){for(const x of [p?.data,p?.matches,p?.fixtures,p?.events,p?.data?.matches,p?.data?.fixtures])if(Array.isArray(x))return x;return [];}
+function key(label){const s=String(label||'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'');const map={shots_on_target:'shotsOnTarget',shots_on_goal:'shotsOnTarget',shotsontarget:'shotsOnTarget',sot:'shotsOnTarget',on_target:'shotsOnTarget',total_shots:'shots',shots:'shots',corner_kicks:'corners',corners:'corners',dangerous_attacks:'dangerousAttacks',ball_possession:'possession',possession:'possession',expected_goals:'xg',xg:'xg',yellow_cards:'yellowCards',red_cards:'redCards'};return map[s]||null;}
+function parseStats(payload,provider,id,at=iso()){
+ const out={},seen=new Set(),scalar=v=>(typeof v==='number'||typeof v==='string')&&num(v)!==null;
+ function sides(o){const h=first(o?.home,o?.home_value,o?.homeValue,o?.home_team,o?.homeTeam,o?.all?.home,o?.values?.home),a=first(o?.away,o?.away_value,o?.awayValue,o?.away_team,o?.awayTeam,o?.all?.away,o?.values?.away);return{home:scalar(h)?num(h):null,away:scalar(a)?num(a):null};}
+ function walk(o,parent='',depth=0){if(!o||typeof o!=='object'||depth>12||seen.has(o))return;seen.add(o);
+  if(Array.isArray(o)){for(const r of o){if(r&&typeof r==='object'){const k=key(first(r.type,r.name,r.label,r.stat,r.statName,r.stat_name,r.key));if(k){const v=sides(r);if(v.home!==null||v.away!==null)out[k]=v;}}walk(r,parent,depth+1);}return;}
+  const k=key(parent)||key(first(o.type,o.name,o.label,o.stat,o.statName,o.stat_name,o.key));if(k){const v=sides(o);if(v.home!==null||v.away!==null)out[k]=v;}
+  for(const [p,v] of Object.entries(o))walk(v,p,depth+1);
+ }
+ walk(payload);const observations={};for(const[k,v]of Object.entries(out)){if(v.home===null&&v.away===null)continue;observations[k]={provider,observedAt:at,sourceEventId:String(id),...(v.home===null?{}:{home:{value:v.home,provider,observedAt:at,sourceEventId:String(id)}}),...(v.away===null?{}:{away:{value:v.away,provider,observedAt:at,sourceEventId:String(id)}})};}return observations;
+}
+function normalize(provider,r,override={}){const home=first(override.home,name(r.home_team),name(r.homeTeam),name(r.home),r.homeTeamName,r.home_name),away=first(override.away,name(r.away_team),name(r.awayTeam),name(r.away),r.awayTeamName,r.away_name),comp=first(r.competition,r.league,r.tournament,r.competitionName,r.leagueName,r.competition_name),id=first(r.id,r.fixture_id,r.match_id,r.event_id,r.matchId,r.slug);if(!home||!away||id==null)return null;return{provider,providerFixtureId:String(id),homeName:String(home),awayName:String(away),competitionId:String(first(comp?.id,r.competition_id,r.league_id,name(comp),'unknown')),competitionName:name(comp)||'Unknown competition',country:first(r.country?.name,r.countryName,r.country_name,comp?.country?.name,comp?.country,null),flag:first(r.country_flag,r.flag,comp?.flag,null),kickoffAt:first(r.utc_date,r.kickoffUtc,r.kickoff_at,r.kickoff,r.start_time,r.date,r.time_utc,null),minute:num(first(r.minute,r.elapsed,r.elapsed_minutes,r.matchElapsed,r.live?.elapsed_minutes)),score:r.score||((r.homeTeamScore!==undefined)?{home:num(r.homeTeamScore),away:num(r.awayTeamScore)}:null),observations:{}};}
+function live(r){const s=String(first(r.status,r.matchStatus,r.match_status,r.live?.match_status,'')).toLowerCase();return ['live','started','in_progress','first_half','second_half','halftime','half_time','extra_time','penalties'].includes(s)||r.live===true||r.is_live===true||r.match_live==='1';}
+function attach(rec,payload,provider){if(rec)rec.observations=parseStats(payload,provider,rec.providerFixtureId,first(payload?.data?.fetched_at,payload?.data?.meta?.updated_at,payload?.fetched_at,iso()));return rec;}
+function pick(list,cursor,n){if(!list.length)return{items:[],next:0};const items=Array.from({length:Math.min(n,list.length)},(_,i)=>list[(cursor+i)%list.length]);return{items,next:(cursor+items.length)%list.length};}
+function resetDaily(s){if(s.day!==day()){s.day=day();s.requests=0;s.catalogAt=0;s.statsAt=0;s.cursor=0;s.fixtures=[];}}
+async function sportscore(){const s=state.sportscore;if(!s.fixtures.length||now()-s.catalogAt>=60000){const p=await memo('ss:list',60000,()=>get(BASE.sportscore+'/api/widget/matches/?sport=football&limit=50'));s.fixtures=rows(p).filter(live);s.catalogAt=now();}
+ const p=pick(s.fixtures,s.cursor,2);s.cursor=p.next;const records=[];for(const r of p.items){const x=normalize('sportscore',r);if(!x)continue;try{const d=await memo('ss:detail:'+x.providerFixtureId,90000,()=>get(BASE.sportscore+'/api/widget/match/?sport=football&id='+encodeURIComponent(x.providerFixtureId)));attach(x,d,'sportscore');}catch{}records.push(x);}return{status:'ok',records};}
+async function pitchapi(){const s=state.pitchapi,k=process.env.PITCH_API_KEY;if(!k)return{status:'not_configured',records:[]};if(!s.fixtures.length||now()-s.catalogAt>=60000){const d=day(),p=await memo('pitch:list:'+d,60000,()=>get(BASE.pitchapi+'/v1/date/'+d+'?status=all',{'X-API-KEY':k}));s.fixtures=rows(p).filter(live);s.catalogAt=now();}
+ const p=pick(s.fixtures,s.cursor,25);s.cursor=p.next;const records=[];for(const r of p.items){const x=normalize('pitchapi',r,{home:name(r.home),away:name(r.away)});if(!x)continue;try{const d=await memo('pitch:live:'+x.providerFixtureId,12000,()=>get(BASE.pitchapi+'/v1/matches/'+encodeURIComponent(x.providerFixtureId)+'/live',{'X-API-KEY':k}));attach(x,d,'pitchapi');x.minute=num(first(d?.data?.clock?.elapsed_minutes,d?.data?.elapsed_minutes,x.minute));x.score={home:num(first(d?.data?.score_home,d?.data?.score?.home)),away:num(first(d?.data?.score_away,d?.data?.score?.away))};}catch{}records.push(x);}return{status:'ok',records};}
+async function goalapi(){const s=state.goalapi,k=process.env.GOAL_API_KEY;if(!k)return{status:'not_configured',records:[]};resetDaily(s);if(!s.fixtures.length||now()-s.catalogAt>=3600000){if(s.requests>=300)return{status:'budget_limited',records:[]};const p=await get(BASE.goalapi+'/fixtures/live',{authorization:'Bearer '+k});s.requests++;s.fixtures=rows(p);s.catalogAt=now();}
+ const p=now()-s.statsAt>=360000&&s.requests<300?pick(s.fixtures,s.cursor,1):{items:[],next:s.cursor};s.cursor=p.next;const records=[];for(const r of s.fixtures){const x=normalize('goalapi',r,{home:r.homeTeamName,away:r.awayTeamName});if(!x)continue;if(p.items.some(v=>String(v.id)===x.providerFixtureId)){try{const d=await get(BASE.goalapi+'/fixtures/'+encodeURIComponent(x.providerFixtureId)+'/statistics',{authorization:'Bearer '+k});s.requests++;s.statsAt=now();attach(x,d,'goalapi');}catch{s.statsAt=now();}}records.push(x);}return{status:'ok',records};}
+async function soccerdata(){const s=state.soccerdata,k=process.env.SOCCER_DATA_API_KEY;if(!k)return{status:'not_configured',records:[]};resetDaily(s);if(!s.fixtures.length||now()-s.catalogAt>=7200000){if(s.requests>=40)return{status:'budget_limited',records:[]};const p=await get(BASE.soccerdata+'/matches?status=live&per_page=100',{'X-Api-Key':k});s.requests++;s.fixtures=rows(p);s.catalogAt=now();}
+ const p=now()-s.statsAt>=3000000&&s.requests<40?pick(s.fixtures,s.cursor,1):{items:[],next:s.cursor};s.cursor=p.next;const records=[];for(const r of s.fixtures){const x=normalize('soccerdata',r,{home:name(r.home_team),away:name(r.away_team)});if(!x)continue;if(p.items.some(v=>String(v.id)===x.providerFixtureId)){try{const d=await get(BASE.soccerdata+'/matches/'+encodeURIComponent(x.providerFixtureId)+'/live-stats',{'X-Api-Key':k});s.requests++;s.statsAt=now();attach(x,d,'soccerdata');}catch{s.statsAt=now();}}records.push(x);}return{status:'ok',records};}
+const adapters={sportscore,pitchapi,goalapi,soccerdata};
+module.exports={adapters,parseStats,normalize};
