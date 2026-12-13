@@ -23,12 +23,24 @@ function providerHasValue(value,provider){
  return Object.values(value).some(item=>providerHasValue(item,provider));
 }
 function completeSot(value){
- if(Array.isArray(value))return value.some(completeSot);
- return Boolean(value&&typeof value==='object'&&value.home?.value!==null&&value.home?.value!==undefined&&value.away?.value!==null&&value.away?.value!==undefined);
+ const list=Array.isArray(value)?value:[value];
+ return list.some(item=>{
+  if(!item||typeof item!=='object')return false;
+  const hasSides=Object.prototype.hasOwnProperty.call(item,'home')||Object.prototype.hasOwnProperty.call(item,'away');
+  return hasSides
+   ? item.home?.value!==null&&item.home?.value!==undefined&&item.away?.value!==null&&item.away?.value!==undefined
+   : hasValue(item);
+ });
 }
 function providerHasCompleteSot(value,provider){
  const list=Array.isArray(value)?value:[value];
- return list.some(item=>item&&item.provider===provider&&item.home?.value!==null&&item.home?.value!==undefined&&item.away?.value!==null&&item.away?.value!==undefined);
+ return list.some(item=>{
+  if(!item||item.provider!==provider)return false;
+  const hasSides=Object.prototype.hasOwnProperty.call(item,'home')||Object.prototype.hasOwnProperty.call(item,'away');
+  return hasSides
+   ? item.home?.value!==null&&item.home?.value!==undefined&&item.away?.value!==null&&item.away?.value!==undefined
+   : item.value!==null&&item.value!==undefined;
+ });
 }
 function buildCoverage(fixtures){
  const result=new Map();
