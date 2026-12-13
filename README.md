@@ -1,33 +1,35 @@
-# Pulse Football — independent platform scaffold
+# Pulse Football — independent live football intelligence
 
-This project is separate from `goal-pulse` and does not modify the existing GoalMatrix deployment.
+This project is separate from `goal-pulse` / GoalMatrix.
+
+## Current implementation
+- Four independent provider adapters: SportScore, PitchAPI, GOAL API and SoccerData.
+- Concurrent provider polling with isolated 12-second timeouts.
+- Provider-attributed, timestamped statistic observations.
+- Missing values remain `null`; explicit provider zeroes remain valid.
+- League-level coverage for SOT, shots, corners, possession and xG, with a provider breakdown.
+- Live UI reads the verified API feed; no demo fixtures are presented as live.
 
 ## Run locally
-
 ```bash
 npm start
+npm test
+npm run check
 ```
 
-- `/` — interface scaffold
-- `/healthz` — process health
-- `/api/status` — provider connection/configuration status
-- `/api/live` — verified live-match feed (currently empty until adapters are implemented and credentials are configured)
+## API
+- `/healthz` — health
+- `/api/status` — provider readiness and last cycle
+- `/api/live` — merged live fixtures and source observations
+- `/api/coverage` — league/stat/provider coverage
 
-## Non-negotiable data rules
+## Provider setup
+See [provider connection contract](docs/PROVIDER-CONNECTION.md) and `.env.example`.
+The adapters intentionally require explicit, verified endpoint configuration. They do not guess undocumented endpoints or enable a source merely because a key exists. Provider-specific response paths must be confirmed before production use.
 
-1. Missing, stale, or unsupported values remain `null`/unavailable; never convert them to `0`.
-2. A displayed statistic must include provider/source and its update timestamp.
-3. Provider adapters are independent. One provider's rate limit or outage must not block other providers.
-4. Provider quotas, paid plans, keys, alert thresholds, and subscriptions are not changed without explicit approval.
-5. The first integrations to evaluate are SportScore, PitchAPI, GOAL API and SoccerData. ESPN/SportAPI remain auxiliary candidates, not assumed coverage.
-6. Competition coverage is measured by league and by statistic type, especially shots on target (SOT), rather than by fixture catalogue size alone.
-
-## Planned modules
-
-- `providers/`: independent provider adapters and normalizers
-- `coverage/`: per-competition and per-statistic coverage audit
-- `live/`: fixture merge, deduplication, refresh scheduler and cache
-- `analytics/`: transparent Trends / Top Trends calculations with sample size and evidence
-- `alerts/`: separate alert definitions, history and delivery; no thresholds until approved
-
-No provider adapter is active in this scaffold. The empty live response is deliberate and safer than fabricated data.
+## Non-negotiable safeguards
+1. No invented fixtures or statistics. Missing SOT is not zero.
+2. Every observation carries provider, observed-at time and source event ID.
+3. Providers run concurrently; one provider's failure does not block the others.
+4. No new paid source, subscription, API quota change, or alert-threshold change.
+5. Alert delivery remains disabled until its rules and history are separately approved.
