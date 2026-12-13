@@ -23,7 +23,9 @@
  }
  async function refresh(){
   try{
-   const [live,coverage]=await Promise.all([fetch('/api/live',{cache:'no-store'}).then(r=>r.json()),fetch('/api/coverage',{cache:'no-store'}).then(r=>r.json())]);
+   const [live,coverage,status]=await Promise.all([fetch('/api/live',{cache:'no-store'}).then(r=>r.json()),fetch('/api/coverage',{cache:'no-store'}).then(r=>r.json()),fetch('/api/status',{cache:'no-store'}).then(r=>r.json())]);
+   const ready=Object.values(status.providers||{}).filter(p=>p.role==='primary'&&p.enabled).length;
+   const badge=document.querySelector('.demo');if(badge)badge.textContent=ready===4?'4/4 ΠΗΓΕΣ ΡΥΘΜΙΣΜΕΝΕΣ':ready+' / 4 ΠΗΓΕΣ ΡΥΘΜΙΣΜΕΝΕΣ';
    render(live.matches||[]);
    const verified=(live.matches||[]).filter(m=>statSide(m,'shotsOnTarget','home')!==null||statSide(m,'shotsOnTarget','away')!==null).length;
    const metrics=document.querySelectorAll('.metric b');if(metrics[0])metrics[0].textContent=(live.matches||[]).length;if(metrics[1])metrics[1].textContent=verified;if(metrics[2])metrics[2].textContent='—';

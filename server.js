@@ -18,7 +18,7 @@ const server=http.createServer((req,res)=>{
  if(url.pathname==='/api/status'){
   const state=getLiveState();
   return send(res,200,{service:'pulse-football',mode:'independent_provider_ingestion',lastCycleAt:state.lastCycleAt,cycleRunning:state.cycleRunning,
-   providers:Object.fromEntries(Object.entries(providerConfig()).map(([id,c])=>[id,{role:c.role,configured:c.configured,enabled:Boolean(c.configured&&process.env[c.envPrefix+'_BASE_URL']&&process.env[c.envPrefix+'_LIVE_PATH']),...(state.providers[id]||{status:'not_configured',fixtures:0,lastAttemptAt:null})}])),
+   providers:Object.fromEntries(Object.entries(providerConfig()).map(([id,c])=>[id,{role:c.role,configured:c.configured,enabled:Boolean(c.enabled),...(state.providers[id]||{status:'not_configured',fixtures:0,lastAttemptAt:null})}])),
    dataPolicy:{missingValue:null,zeroOnlyWhenProviderReportsZero:true,requireSourceAndTimestamp:true}});
  }
  if(url.pathname==='/api/live'){
