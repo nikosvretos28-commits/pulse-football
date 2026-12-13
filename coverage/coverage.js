@@ -12,10 +12,23 @@ function providerHasValue(value,provider){
  if(value==null)return false;
  if(Array.isArray(value))return value.some(item=>providerHasValue(item,provider));
  if(typeof value!=='object')return false;
- if(value.provider)return value.provider===provider&&value.value!==null&&value.value!==undefined;
+ if(value.provider){
+  if(value.provider!==provider)return false;
+  if(Object.prototype.hasOwnProperty.call(value,'home')||Object.prototype.hasOwnProperty.call(value,'away'))
+   return ['home','away'].some(side=>value[side]?.value!==null&&value[side]?.value!==undefined);
+  return value.value!==null&&value.value!==undefined;
+ }
  if(Object.prototype.hasOwnProperty.call(value,'home')&&Object.prototype.hasOwnProperty.call(value,'away'))
   return providerHasValue(value.home,provider)&&providerHasValue(value.away,provider);
  return Object.values(value).some(item=>providerHasValue(item,provider));
+}
+function completeSot(value){
+ if(Array.isArray(value))return value.some(completeSot);
+ return Boolean(value&&typeof value==='object'&&value.home?.value!==null&&value.home?.value!==undefined&&value.away?.value!==null&&value.away?.value!==undefined);
+}
+function providerHasCompleteSot(value,provider){
+ const list=Array.isArray(value)?value:[value];
+ return list.some(item=>item&&item.provider===provider&&item.home?.value!==null&&item.home?.value!==undefined&&item.away?.value!==null&&item.away?.value!==undefined);
 }
 function buildCoverage(fixtures){
  const result=new Map();
@@ -27,8 +40,8 @@ function buildCoverage(fixtures){
   for(const provider of providerIds){row.providers[provider]||={fixtures:0,stats:Object.create(null)};row.providers[provider].fixtures++;}
   for(const key of ['shots','shotsOnTarget','corners','dangerousAttacks','possession','xg']){
    const observation=fixture.observations?.[key];row.stats[key]||={available:0,missing:0};
-   if(hasValue(observation))row.stats[key].available++;else row.stats[key].missing++;
-   for(const provider of providerIds){const p=row.providers[provider];p.stats[key]||={available:0,missing:0};if(providerHasValue(observation,provider))p.stats[key].available++;else p.stats[key].missing++;}
+   if(key==='shotsOnTarget'?completeSot(observation):hasValue(observation))row.stats[key].available++;else row.stats[key].missing++;
+   for(const provider of providerIds){const p=row.providers[provider];p.stats[key]||={available:0,missing:0};if(key==='shotsOnTarget'?providerHasCompleteSot(observation,provider):providerHasValue(observation,provider))p.stats[key].available++;else p.stats[key].missing++;}
   }
  }
  return [...result.values()].map(row=>({...row,
