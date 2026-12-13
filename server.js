@@ -26,6 +26,7 @@ const server=http.createServer((req,res)=>{
   return send(res,200,{matches:state.matches,lastCycleAt:state.lastCycleAt,feedStatus:state.lastCycleAt?'refreshed':'waiting_for_provider_configuration'});
  }
  if(url.pathname==='/api/coverage')return send(res,200,{lastCycleAt:getLiveState().lastCycleAt,competitions:getCoverage()});
+ if(url.pathname==='/live/client.js'){const js=fs.readFileSync(path.join(ROOT,'live','client.js'));res.writeHead(200,{'content-type':'application/javascript; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});return res.end(js);}
  if(url.pathname==='/api/refresh'&&url.searchParams.get('token')&&url.searchParams.get('token')===process.env.REFRESH_TOKEN){
   refreshLiveData().then(result=>send(res,200,result)).catch(error=>send(res,500,{error:'refresh_failed',message:error.message}));return;
  }
