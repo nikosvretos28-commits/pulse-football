@@ -20,11 +20,13 @@ function mergeProviderObservations(records) {
       matches.set(key, match);
     }
     if (record.provider && !match.sources.includes(record.provider)) match.sources.push(record.provider);
-    for (const [stat, incoming] of Object.entries(record.observations || {})) {
-      if (!incoming || incoming.value == null) continue;
-      const current = match.observations[stat];
-      if (!current) match.observations[stat] = [incoming];
-      else if (!current.some(item => item.provider === incoming.provider && item.observedAt === incoming.observedAt)) current.push(incoming);
+    for (const [stat, raw] of Object.entries(record.observations || {})) {
+      const incoming = Array.isArray(raw) ? raw : [raw];
+      for (const item of incoming) {
+        if (!item || item.value == null) continue;
+        const current = match.observations[stat] || (match.observations[stat] = []);
+        if (!current.some(existing => existing.provider === item.provider && existing.observedAt === item.observedAt)) current.push(item);
+      }
     }
   }
   return [...matches.values()];
